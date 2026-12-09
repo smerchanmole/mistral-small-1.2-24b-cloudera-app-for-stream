@@ -108,7 +108,7 @@
   <main class="wrap">
     <div class="hero">
       <span class="status">Perfil {{PROFILE}} · contexto {{CONTEXT}} tokens</span>
-      <p class="eyebrow">vLLM 0.34.0 · OpenAI compatible · SSE</p>
+      <p class="eyebrow">vLLM {{VLLM_VERSION}} · OpenAI compatible · SSE</p>
       <h1>Tu modelo Magistral Small 1.2 está disponible como API</h1>
       <p class="lead">Usa la URL de esta Application para enviar mensajes a <strong>{{MODEL}}</strong>. La ruta principal es <code>/v1/chat/completions</code>; con <code>stream: true</code> la respuesta llega por partes.</p>
       <div class="base panel">
@@ -307,11 +307,11 @@ for chunk in client.chat.completions.create(
       </div>
       <p class="muted" style="margin-top: 14px">El contexto configurado es de {{CONTEXT}} tokens. Se admite una imagen por petición.</p>
       <div class="note">
-        <p><strong>Ejemplo de parámetro propio de vLLM en Python:</strong> <code>extra_body={"top_k": 20, "min_p": 0.05}</code>. Para la lista completa y los tipos exactos consulta <a href="./docs">OpenAPI de esta instancia</a> y la <a href="https://docs.vllm.ai/en/v0.34.0/serving/online_serving/openai_compatible_server/">documentación de vLLM 0.34.0</a>.</p>
+        <p><strong>Ejemplo de parámetro propio de vLLM en Python:</strong> <code>extra_body={"top_k": 20, "min_p": 0.05}</code>. Para la lista completa y los tipos exactos consulta <a href="./docs">OpenAPI de esta instancia</a> y la <a href="https://docs.vllm.ai/en/v{{VLLM_VERSION}}/serving/online_serving/openai_compatible_server/">documentación de vLLM {{VLLM_VERSION}}</a>.</p>
       </div>
     </section>
   </main>
-  <footer><div class="wrap">Magistral Small 1.2 · 24B · Cloudera AI Workbench Application · vLLM 0.34.0</div></footer>
+  <footer><div class="wrap">Magistral Small 1.2 · 24B · Cloudera AI Workbench Application · vLLM {{VLLM_VERSION}}</div></footer>
   <script>
     const base = new URL(".", window.location.href).href.replace(/\/$/, "");
     for (const node of document.querySelectorAll("[data-base-url]")) {

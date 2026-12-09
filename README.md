@@ -1,6 +1,6 @@
 # Magistral Small 1.2 · Cloudera AI Workbench
 
-**Una GPU · vLLM 0.34.0 / CUDA 12.9 · API compatible con OpenAI**
+**Una GPU · vLLM 0.34.0 / CUDA 13.0 · API compatible con OpenAI**
 
 Sirve el checkpoint oficial `mistralai/Magistral-Small-2509` (24B, BF16) con entrada de texto e imagen, razonamiento, llamadas a funciones y streaming SSE. La portada incluye un probador y muestra el JSON de cada petición junto con su respuesta.
 
@@ -30,7 +30,7 @@ Sirve el checkpoint oficial `mistralai/Magistral-Small-2509` (24B, BF16) con ent
 
 Para una Application que ya existe, actualiza el proyecto y entra en **Applications → Overview → Settings**. Revisa **Runtime**, la GPU asignada y las variables, guarda los cambios y reinicia. [Editar una Application en Cloudera](https://docs.cloudera.com/machine-learning/cloud/applications/)
 
-El instalador crea un virtualenv aislado para la versión de Python y vLLM, instala el wheel CUDA con sus dependencias y verifica la GPU y `vllm._C`. El primer arranque descarga también los pesos. Los siguientes reutilizan el entorno y la caché de modelos si permanecen en almacenamiento persistente.
+El instalador crea un virtualenv aislado para la versión de Python y vLLM, instala el wheel CUDA con sus dependencias y verifica la GPU y las extensiones nativas de la plataforma CUDA de vLLM. El primer arranque descarga también los pesos. Los siguientes reutilizan el entorno y la caché de modelos si permanecen en almacenamiento persistente.
 
 ```mermaid
 flowchart LR
@@ -40,6 +40,17 @@ flowchart LR
   D --> E[API OpenAI y SSE]
   D --> F[Probador de texto e imagen]
 ```
+
+## Elegir versión de CUDA
+
+Ejecuta `nvidia-smi` en el Runtime asignado a la Application y revisa el **Driver Version**. Para CUDA 13.0, NVIDIA indica un driver de la rama R580 o posterior en la configuración estándar. Puedes mantener Python 3.13 con ambas instalaciones. [Compatibilidad de drivers NVIDIA](https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html#cuda-toolkit-and-minimum-required-driver-version-for-cuda-minor-version-compatibility)
+
+| Entorno | Variables de la Application |
+| --- | --- |
+| Driver compatible con CUDA 13.0 | `MISTRAL_GPU_PROFILE=auto`. El instalador elige vLLM 0.34.0 para CUDA 13.0. |
+| Runtime limitado a CUDA 12.9 | `MISTRAL_GPU_PROFILE=auto` y `VLLM_VERSION=0.32.0`. El instalador elige el wheel oficial `+cu129`. |
+
+Cada combinación usa su propio virtualenv. Al actualizar desde la primera versión del proyecto puedes dejar `MISTRAL_FORCE_REINSTALL` sin configurar. Si habías fijado manualmente `VLLM_WHEEL_URL` o `PYTORCH_INDEX_URL`, revisa que coincidan con CUDA y vLLM antes de reiniciar. [vLLM 0.34.0](https://github.com/vllm-project/vllm/releases/tag/v0.34.0#install) · [Wheels de vLLM 0.32.0](https://github.com/vllm-project/vllm/releases/expanded_assets/v0.32.0)
 
 ## Perfiles GPU
 
@@ -69,7 +80,7 @@ Configura las variables en la Application y reinicia para aplicar cambios.
 | `MISTRAL_ALLOWED_MEDIA_DOMAINS` | Lista separada por comas para limitar URLs remotas a dominios de confianza. El probador envía imágenes como data URLs. |
 | `MISTRAL_DOWNLOAD_KERNELS` | `true` ejecuta `vllm download-kernels` al instalar. Requiere acceso a las descargas de FlashInfer. |
 | `MISTRAL_FORCE_REINSTALL` | `true` fuerza la reinstalación. Vuelve a `false` después del arranque. |
-| `VLLM_VERSION` / `VLLM_WHEEL_URL` / `PYTORCH_INDEX_URL` | Versión o wheel CUDA para redes con mirror. El proyecto espera CUDA 12.9. |
+| `VLLM_VERSION` / `VLLM_CUDA_VERSION` / `VLLM_WHEEL_URL` / `PYTORCH_INDEX_URL` | Por defecto, vLLM 0.34.0 para CUDA 13.0. Para CUDA 12.9 usa `VLLM_VERSION=0.32.0`. En configuraciones con mirrors, ajusta el wheel y el índice PyTorch según la variante. |
 | `HF_HOME` / `HF_TOKEN` | Caché persistente y credencial opcional para Hugging Face. |
 
 ## API y probador
@@ -100,7 +111,8 @@ Si el log antiguo se corta con `Truncating text` y termina en un `CalledProcessE
 | Síntoma | Qué revisar |
 | --- | --- |
 | GPU no visible o `Failed to infer device type` | Confirma que la Application tenga una GPU asignada y comprueba `nvidia-smi` en el mismo Runtime. |
-| `vllm._C` no carga | Revisa que el wheel corresponda a Linux, al Runtime y a la versión CUDA del entorno. Comprueba el driver NVIDIA. |
+| `No module named 'vllm._C'` con GPU detectada | El bootstrap antiguo comprobaba el nombre anterior de la extensión. Actualiza el proyecto. vLLM 0.34.0 carga `vllm._C_stable_libtorch` desde su plataforma CUDA. |
+| `la plataforma CUDA de vLLM no carga` | Revisa el detalle de la biblioteca que falta y que wheel, PyTorch y driver sean compatibles con la variante de CUDA elegida. |
 | Memoria GPU insuficiente | Reduce el contexto y luego las secuencias o los tokens por lote. En A100 de 40 GB confirma el perfil y la RAM disponible. |
 | Fallo al compilar en H100 | Prueba `MISTRAL_ENFORCE_EAGER=true` para verificar el arranque. Comprueba el toolchain antes de volver a activar la compilación. |
 | La respuesta solo contiene razonamiento o acaba en `length` | Aumenta `max_tokens` dejando espacio para el mensaje dentro del contexto. |

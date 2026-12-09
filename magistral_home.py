@@ -9,6 +9,7 @@ page = Path(__file__).with_name("magistral_home.html").read_text(encoding="utf-8
 for token, variable, default in (
     ("{{PROFILE}}", "MAGISTRAL_ACTIVE_PROFILE", "auto"),
     ("{{CONTEXT}}", "MAGISTRAL_ACTIVE_CONTEXT", "32768"),
+    ("{{VLLM_VERSION}}", "MAGISTRAL_ACTIVE_VLLM", "0.34.0"),
     ("{{MODEL}}", "MAGISTRAL_ACTIVE_MODEL", "magistral-small-1.2-24b"),
 ):
     page = page.replace(token, escape(os.getenv(variable, default)))

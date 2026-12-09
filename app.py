@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import platform
 import re
 from pathlib import Path
 import shutil
@@ -16,7 +17,7 @@ import venv
 IN_NOTEBOOK = "__file__" not in globals()
 ROOT = Path.cwd().resolve() if IN_NOTEBOOK else Path(__file__).resolve().parent
 VERSION = "0.34.0"
-TORCH_INDEX = "https://download.pytorch.org/whl/cu129"
+CUDA_BUILDS = {"0.32.0": "12.9", "0.34.0": "13.0"}
 DEFAULT_MODEL = "mistralai/Magistral-Small-2509"
 DEFAULT_ALIAS = "magistral-small-1.2-24b"
 
@@ -64,14 +65,32 @@ def run(command: list[str], env: dict[str, str], **kwargs):
     return subprocess.run(command, env=env, cwd=ROOT, check=True, **kwargs)
 
 
-def install(env: dict[str, str]) -> Path:
+def dependency_settings() -> tuple[str, str, str, str]:
     version = os.getenv("VLLM_VERSION", VERSION)
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("VLLM_VERSION debe tener el formato X.Y.Z.")
+    cuda = os.getenv("VLLM_CUDA_VERSION", CUDA_BUILDS.get(version, ""))
+    if cuda not in {"12.9", "13.0"}:
+        raise ValueError("Para otra versión de vLLM, indica VLLM_CUDA_VERSION=12.9 o 13.0 y VLLM_WHEEL_URL.")
     wheel = os.getenv("VLLM_WHEEL_URL", "").strip()
-    index = os.getenv("PYTORCH_INDEX_URL", TORCH_INDEX)
+    if not wheel:
+        if CUDA_BUILDS.get(version) != cuda:
+            raise ValueError("Esta combinación de vLLM y CUDA requiere un VLLM_WHEEL_URL explícito.")
+        arch = platform.machine().lower()
+        if arch not in {"x86_64", "aarch64"}:
+            raise RuntimeError(f"No hay wheel de vLLM configurado para {arch}.")
+        suffix = "%2Bcu129" if cuda == "12.9" else ""
+        wheel = (f"https://github.com/vllm-project/vllm/releases/download/v{version}/"
+                 f"vllm-{version}{suffix}-cp38-abi3-manylinux_2_28_{arch}.whl")
+    index = os.getenv("PYTORCH_INDEX_URL", f"https://download.pytorch.org/whl/cu{cuda.replace('.', '')}")
+    return version, cuda, wheel, index
+
+
+def install(env: dict[str, str], version: str, cuda: str, wheel: str, index: str) -> Path:
     download_kernels = boolean("MISTRAL_DOWNLOAD_KERNELS", False)
-    environment = ROOT / f".venv-magistral-py{sys.version_info.major}{sys.version_info.minor}-vllm{version}-cu129"
+    python_tag = f"py{sys.version_info.major}{sys.version_info.minor}"
+    cuda_tag = f"cu{cuda.replace('.', '')}"
+    environment = ROOT / f".venv-magistral-{python_tag}-vllm{version}-{cuda_tag}"
     python = environment / "bin" / "python"
     stamp = environment / ".magistral-install.json"
     expected = {"version": version, "wheel": wheel, "torch_index": index,
@@ -87,14 +106,13 @@ def install(env: dict[str, str]) -> Path:
             current = None
         if current != expected or force:
             stamp.unlink(missing_ok=True)
-            package = wheel or f"vllm=={version}"
             command = [str(python), "-I", "-m", "pip", "install", "--upgrade",
                        "--progress-bar", "off",
-                       "--only-binary=vllm", "--extra-index-url", index, package,
+                       "--extra-index-url", index, wheel,
                        "mistral-common>=1.8.5"]
             if force:
                 command.append("--force-reinstall")
-            log(f"Instalando vLLM {version} y mistral-common")
+            log(f"Instalando vLLM {version} para CUDA {cuda} y mistral-common")
             run(command, env)
             run([str(python), "-I", "-m", "pip", "check"], env)
             if download_kernels:
@@ -131,13 +149,13 @@ if not cuda_available or count != 1:
     )
 gpu = torch.cuda.get_device_properties(0)
 try:
-    import vllm._C
+    import vllm.platforms.cuda
 except (ImportError, OSError) as exc:
-    sys.exit(f'CUDA detectada, pero vllm._C no carga: {exc}')
+    sys.exit(f'GPU detectada, pero la plataforma CUDA de vLLM no carga: {exc}')
 print(json.dumps(dict(name=gpu.name, sm=[gpu.major, gpu.minor], bytes=gpu.total_memory,
                       cuda=torch.version.cuda, vllm=importlib.metadata.version('vllm'))))
 """
-    log("Comprobando GPU, CUDA y vllm._C")
+    log("Comprobando GPU, CUDA y extensiones nativas de vLLM")
     try:
         result = run([str(python), "-I", "-c", probe], env, capture_output=True, text=True)
     except subprocess.CalledProcessError as exc:
@@ -216,14 +234,15 @@ def main() -> None:
         raise RuntimeError("CDSW_APP_PORT no está definido. Ejecuta app.py como Application de Cloudera.")
     port = integer("CDSW_APP_PORT", 0, 1, 65535)
     env = serving_environment()
-    python = install(env)
+    version, cuda, wheel, index = dependency_settings()
+    python = install(env, version, cuda, wheel, index)
     env["PATH"] = f"{python.parent}:{env.get('PATH', '')}"
     env["VIRTUAL_ENV"] = str(python.parent.parent)
     gpu = detect_gpu(python, env)
-    expected_version = os.getenv("VLLM_VERSION", VERSION)
-    if gpu["vllm"].split("+")[0] != expected_version or gpu["cuda"] != "12.9":
-        raise RuntimeError(f"Se esperaba vLLM {expected_version} con CUDA 12.9. "
+    if gpu["vllm"].split("+")[0] != version or gpu["cuda"] != cuda:
+        raise RuntimeError(f"Se esperaba vLLM {version} con CUDA {cuda}. "
                            f"Se encontró vLLM {gpu['vllm']} con CUDA {gpu['cuda']}.")
+    env["MAGISTRAL_ACTIVE_VLLM"] = version
     profile = select_profile(gpu, os.getenv("MISTRAL_GPU_PROFILE", "auto").strip().lower())
     log(f"GPU: {gpu['name']}, {gpu['bytes'] / 1024**3:.1f} GiB, vLLM {gpu['vllm']}, CUDA {gpu['cuda']}")
     command = server_command(python, port, profile, env)
