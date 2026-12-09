@@ -20,6 +20,8 @@ VERSION = "0.34.0"
 CUDA_BUILDS = {"0.32.0": "12.9", "0.34.0": "13.0"}
 DEFAULT_MODEL = "mistralai/Magistral-Small-2509"
 DEFAULT_ALIAS = "magistral-small-1.2-24b"
+DEFAULT_LOG_COLOR = "1"
+LOG_COLORS = {"info": "36", "setup": "33", "success": "32", "error": "31"}
 
 # context, active sequences, tokens per batch, eager, CPU offload in GiB
 PROFILES = {
@@ -29,9 +31,14 @@ PROFILES = {
 }
 
 
-def log(message: str) -> None:
+def log(message: str, *, level: str = "info") -> None:
     header = "------ INICIO TEXTO DE LA APP -------"
     lines = [header, *(f"--> {line}" for line in message.splitlines()), "-" * len(header)]
+    color_mode = os.getenv("VLLM_LOGGING_COLOR", DEFAULT_LOG_COLOR)
+    if os.getenv("NO_COLOR", "0") == "0" and color_mode != "0":
+        if color_mode == "1" or os.getenv("FORCE_COLOR", "0") != "0" or sys.stdout.isatty():
+            color = LOG_COLORS[level]
+            lines = [f"\x1b[{color}m{line}\x1b[0m" for line in lines]
     print("\n" + "\n".join(lines), flush=True)
 
 
@@ -55,6 +62,7 @@ def serving_environment() -> dict[str, str]:
         env.pop(name, None)
     env.update(PIP_USER="false", PYTHONNOUSERSITE="1")
     env.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
+    env.setdefault("VLLM_LOGGING_COLOR", DEFAULT_LOG_COLOR)
     # The landing page uses Python ASGI middleware.
     env["VLLM_USE_RUST_FRONTEND"] = "0"
     env.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
@@ -114,7 +122,7 @@ def install(env: dict[str, str], version: str, cuda: str, wheel: str, index: str
                        "mistral-common>=1.8.5"]
             if force:
                 command.append("--force-reinstall")
-            log(f"Instalando vLLM {version} para CUDA {cuda} y mistral-common")
+            log(f"Instalando vLLM {version} para CUDA {cuda} y mistral-common", level="setup")
             run(command, env)
             run([str(python), "-I", "-m", "pip", "check"], env)
             if download_kernels:
@@ -253,7 +261,10 @@ def main() -> None:
                            f"Se encontró vLLM {gpu['vllm']} con CUDA {gpu['cuda']}.")
     env["MAGISTRAL_ACTIVE_VLLM"] = version
     profile = select_profile(gpu, os.getenv("MISTRAL_GPU_PROFILE", "auto").strip().lower())
-    log(f"GPU: {gpu['name']}, {gpu['bytes'] / 1024**3:.1f} GiB, vLLM {gpu['vllm']}, CUDA {gpu['cuda']}")
+    log(
+        f"GPU: {gpu['name']}, {gpu['bytes'] / 1024**3:.1f} GiB, vLLM {gpu['vllm']}, CUDA {gpu['cuda']}",
+        level="success",
+    )
     command = server_command(python, port, profile, env)
     env["MAGISTRAL_FILTER_TORCH_LOGS"] = (
         "0" if boolean("MISTRAL_SHOW_TORCH_DEPRECATIONS", False) else "1"
@@ -271,8 +282,8 @@ if __name__ == "__main__":
         main()
     except subprocess.CalledProcessError as exc:
         log(f"ERROR: un proceso de arranque terminó con código {exc.returncode}.\n"
-            "Consulta el primer mensaje de error del proceso en las líneas anteriores.")
+            "Consulta el primer mensaje de error del proceso en las líneas anteriores.", level="error")
         sys.exit(1)
     except (RuntimeError, ValueError, OSError) as exc:
-        log(f"ERROR: {exc}")
+        log(f"ERROR: {exc}", level="error")
         sys.exit(1)
