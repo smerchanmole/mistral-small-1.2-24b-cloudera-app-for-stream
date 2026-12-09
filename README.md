@@ -6,10 +6,29 @@ Sirve el checkpoint oficial `mistralai/Magistral-Small-2509` (24B, BF16) con ent
 
 ## Instalar en Cloudera
 
-1. Crea un proyecto desde este repositorio y ejecuta `app.py` en la sección **Applications**.
-2. Elige un Runtime **NVIDIA GPU Edition con Python 3.11** y asigna **una GPU completa**, A100 o H100. Como punto de partida, asigna 8 vCPU, 64 GiB de RAM del host y 100 GiB de disco persistente para el modelo y las dependencias.
-3. Deja `MISTRAL_GPU_PROFILE=auto` o introduce el perfil elegido. Cloudera aporta `CDSW_APP_PORT`; el servidor escucha en `127.0.0.1` en ese puerto. Se admite también la ejecución por celdas que usa el Runtime de Cloudera.
-4. Espera al arranque del servidor. Abre la URL de la Application y prueba un mensaje de texto. Después prueba una imagen y la opción **Probar llamada a una función** con «Consulta el estado del pedido A123».
+1. En **Cloudera AI Workbench**, abre el proyecto creado desde este repositorio y entra en **Applications**.
+2. Pulsa **New Application**. Pon `magistral-small` en **Name** y, si está libre, en **Subdomain**.
+3. En **Script**, selecciona **`app.py`** en la raíz del proyecto.
+4. En **Runtime** y **Resource Profile**, usa estos valores. La cantidad de GPU se configura en el perfil de recursos de la propia Application.
+
+   | Campo | Valor para la primera prueba |
+   | --- | --- |
+   | Runtime | **NVIDIA GPU Edition**. Se recomienda Python **3.11** para la primera prueba. El script también admite Python 3.13 con un Runtime GPU compatible. |
+   | GPU / NVIDIA GPUs | **1** A100 o H100 completa. Si hay selector de grupo de recursos, elige el de tu GPU. |
+   | CPU y memoria del host | **8 vCPU y 64 GiB de RAM** como punto de partida. |
+   | Disco del proyecto | Procura tener **100 GiB libres** para pesos, paquetes y cachés. |
+
+5. En **Set Environment Variables**, añade esta única fila si quieres dejar el perfil explícito. Puedes dejar la lista vacía y el script también seleccionará la GPU automáticamente.
+
+   | Nombre | Valor |
+   | --- | --- |
+   | `MISTRAL_GPU_PROFILE` | `auto` |
+
+   Si prefieres indicar la familia manualmente, usa `a100` para tu prueba o `h100` para el cliente. Los parsers de razonamiento y herramientas ya se configuran como `mistral`. Cloudera asigna el puerto mediante `CDSW_APP_PORT`.
+6. Pulsa **Create Application**. Espera a que aparezca **Running** y abre la URL de la Application. El log debe mostrar `GPU:` y, al terminar de cargar el modelo, `Application startup complete`. [Creación de Applications en Cloudera](https://docs.cloudera.com/machine-learning/cloud/applications/)
+7. En el probador, deja **Texto libre** y **Streaming SSE** activado, usa **`max_tokens=2048`** y envía «Explica en dos frases cómo funciona un termostato». Después puedes subir una imagen o probar la función con «Consulta el estado del pedido A123».
+
+Para una Application que ya existe, actualiza el proyecto y entra en **Applications → Overview → Settings**. Revisa **Runtime**, la GPU asignada y las variables, guarda los cambios y reinicia. [Editar una Application en Cloudera](https://docs.cloudera.com/machine-learning/cloud/applications/)
 
 El instalador crea un virtualenv aislado para la versión de Python y vLLM, instala el wheel CUDA con sus dependencias y verifica la GPU y `vllm._C`. El primer arranque descarga también los pesos. Los siguientes reutilizan el entorno y la caché de modelos si permanecen en almacenamiento persistente.
 
@@ -75,6 +94,8 @@ curl -N "$APP_URL/v1/chat/completions" \
 Si configuraste una clave, añade la cabecera `Authorization: Bearer …`. El acceso remoto también puede depender de cómo autentique Cloudera.
 
 ## Diagnóstico
+
+Si el log antiguo se corta con `Truncating text` y termina en un `CalledProcessError` dentro de `detect_gpu`, la instalación de paquetes ya dio paso al chequeo de GPU, CUDA y `vllm._C`. El código de salida por sí solo no identifica cuál falló. Actualiza el proyecto y reinicia con una GPU asignada. La barra de progreso de pip está desactivada y el log muestra el detalle debajo de `Falló la comprobación de GPU/CUDA`. Si vuelve a fallar, copia ese bloque y la salida de `nvidia-smi` ejecutado con el mismo Runtime y perfil de GPU.
 
 | Síntoma | Qué revisar |
 | --- | --- |

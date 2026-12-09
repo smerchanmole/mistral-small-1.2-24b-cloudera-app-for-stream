@@ -89,6 +89,7 @@ def install(env: dict[str, str]) -> Path:
             stamp.unlink(missing_ok=True)
             package = wheel or f"vllm=={version}"
             command = [str(python), "-I", "-m", "pip", "install", "--upgrade",
+                       "--progress-bar", "off",
                        "--only-binary=vllm", "--extra-index-url", index, package,
                        "mistral-common>=1.8.5"]
             if force:
@@ -114,11 +115,20 @@ def detect_gpu(python: Path, env: dict[str, str]) -> dict:
     probe = """
 import importlib.metadata
 import json
+import os
 import sys
 import torch
 
-if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
-    sys.exit('Asigna exactamente una GPU NVIDIA a la Application y comprueba nvidia-smi.')
+cuda_available = torch.cuda.is_available()
+count = torch.cuda.device_count()
+if not cuda_available or count != 1:
+    sys.exit(
+        'Selecciona un Runtime NVIDIA GPU Edition y asigna exactamente 1 GPU a la '
+        'Application. Comprueba nvidia-smi dentro del mismo Runtime. '
+        f'CUDA disponible: {cuda_available}; GPUs visibles: {count}; '
+        f'CUDA en PyTorch: {torch.version.cuda}; '
+        f'CUDA_VISIBLE_DEVICES: {os.getenv("CUDA_VISIBLE_DEVICES", "<sin definir>")!r}.'
+    )
 gpu = torch.cuda.get_device_properties(0)
 try:
     import vllm._C
@@ -127,7 +137,14 @@ except (ImportError, OSError) as exc:
 print(json.dumps(dict(name=gpu.name, sm=[gpu.major, gpu.minor], bytes=gpu.total_memory,
                       cuda=torch.version.cuda, vllm=importlib.metadata.version('vllm'))))
 """
-    result = run([str(python), "-I", "-c", probe], env, stdout=subprocess.PIPE, text=True)
+    log("Comprobando GPU, CUDA y vllm._C")
+    try:
+        result = run([str(python), "-I", "-c", probe], env, capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        detail = "\n".join(output.strip() for output in (exc.stdout, exc.stderr) if output)
+        if not detail:
+            detail = f"El proceso de comprobación terminó con código {exc.returncode}."
+        raise RuntimeError(f"Falló la comprobación de GPU/CUDA:\n{detail}") from None
     return json.loads(result.stdout.splitlines()[-1])
 
 
