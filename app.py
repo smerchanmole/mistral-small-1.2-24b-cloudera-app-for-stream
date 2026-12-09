@@ -126,8 +126,15 @@ def install(env: dict[str, str], version: str, cuda: str, wheel: str, index: str
         site = run([str(python), "-I", "-c",
                     "import sysconfig; print(sysconfig.get_path('purelib'))"],
                    env, capture_output=True, text=True).stdout.strip()
-        for filename in ("magistral_home.py", "magistral_home.html"):
-            shutil.copyfile(ROOT / filename, Path(site) / filename)
+        site_packages = Path(site)
+        for filename in ("magistral_home.py", "magistral_home.html", "magistral_torch_logs.py"):
+            shutil.copyfile(ROOT / filename, site_packages / filename)
+        # Load the filter before PyTorch imports, including in spawned workers under -I.
+        (site_packages / "magistral_torch_logs.pth").write_text(
+            "import os; os.environ.get('MAGISTRAL_FILTER_TORCH_LOGS') == '1' "
+            "and __import__('magistral_torch_logs').install()\n",
+            encoding="utf-8",
+        )
     return python
 
 
@@ -248,6 +255,9 @@ def main() -> None:
     profile = select_profile(gpu, os.getenv("MISTRAL_GPU_PROFILE", "auto").strip().lower())
     log(f"GPU: {gpu['name']}, {gpu['bytes'] / 1024**3:.1f} GiB, vLLM {gpu['vllm']}, CUDA {gpu['cuda']}")
     command = server_command(python, port, profile, env)
+    env["MAGISTRAL_FILTER_TORCH_LOGS"] = (
+        "0" if boolean("MISTRAL_SHOW_TORCH_DEPRECATIONS", False) else "1"
+    )
     log(f"Arrancando vLLM en 127.0.0.1:{port}")
     if IN_NOTEBOOK:
         run(command, env)

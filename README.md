@@ -100,6 +100,7 @@ Configura las variables en la Application y reinicia para aplicar cambios.
 | `MISTRAL_MAX_MODEL_LEN` | Contexto total por petición, incluida la salida. |
 | `MISTRAL_MAX_NUM_SEQS` / `MISTRAL_MAX_BATCHED_TOKENS` | Concurrencia y presupuesto de tokens por lote. |
 | `MISTRAL_ENFORCE_EAGER` | Usa `true` para diagnosticar fallos de compilación o captura de CUDA Graphs. |
+| `MISTRAL_SHOW_TORCH_DEPRECATIONS` | Usa `true` para ver los tres avisos de compatibilidad de PyTorch sobre `_opaque_base`, `register_opaque_type` y `typ='value'`. El resto de avisos y errores sigue visible con el valor por defecto (`false`). |
 | `MISTRAL_ATTENTION_BACKEND` | `FLASH_ATTN` por defecto. Para diagnosticar un problema con FlashAttention prueba `TRITON_ATTN`. |
 | `MISTRAL_CPU_OFFLOAD_GB` | GiB de pesos que pueden permanecer en la RAM del host. |
 | `MISTRAL_GPU_MEMORY_UTILIZATION` | Límite opcional de VRAM reservado para vLLM. Por defecto vLLM dimensiona la caché con la memoria disponible. |
@@ -221,6 +222,7 @@ Set these variables in the Application and restart to apply changes.
 | `MISTRAL_MAX_MODEL_LEN` | Total context per request, including output tokens. |
 | `MISTRAL_MAX_NUM_SEQS` / `MISTRAL_MAX_BATCHED_TOKENS` | Concurrent sequences and token budget per batch. |
 | `MISTRAL_ENFORCE_EAGER` | Use `true` when diagnosing compilation or CUDA Graph capture errors. |
+| `MISTRAL_SHOW_TORCH_DEPRECATIONS` | Set to `true` to show the three PyTorch compatibility warnings about `_opaque_base`, `register_opaque_type`, and `typ='value'`. Other warnings and errors remain visible with the default (`false`). |
 | `MISTRAL_ATTENTION_BACKEND` | Defaults to `FLASH_ATTN`. Try `TRITON_ATTN` when diagnosing a FlashAttention error. |
 | `MISTRAL_CPU_OFFLOAD_GB` | GiB of weights that may reside in host RAM. |
 | `MISTRAL_GPU_MEMORY_UTILIZATION` | Optional GPU memory limit. vLLM sizes the cache from available memory by default. |
