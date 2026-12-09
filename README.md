@@ -106,6 +106,8 @@ Si configuraste una clave, añade la cabecera `Authorization: Bearer …`. El ac
 
 ## Diagnóstico
 
+Busca la cabecera `------ INICIO TEXTO DE LA APP -------` en la ventana de logs. Cada línea del bloque empieza por `-->` y el cierre tiene el mismo ancho que la cabecera. Los mensajes de pip y vLLM aparecen fuera de estos bloques.
+
 Si el log antiguo se corta con `Truncating text` y termina en un `CalledProcessError` dentro de `detect_gpu`, la instalación de paquetes ya dio paso al chequeo de GPU, CUDA y `vllm._C`. El código de salida por sí solo no identifica cuál falló. Actualiza el proyecto y reinicia con una GPU asignada. La barra de progreso de pip está desactivada y el log muestra el detalle debajo de `Falló la comprobación de GPU/CUDA`. Si vuelve a fallar, copia ese bloque y la salida de `nvidia-smi` ejecutado con el mismo Runtime y perfil de GPU.
 
 | Síntoma | Qué revisar |

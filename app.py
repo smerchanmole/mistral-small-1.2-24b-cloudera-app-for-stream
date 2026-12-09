@@ -30,20 +30,22 @@ PROFILES = {
 
 
 def log(message: str) -> None:
-    print(f"[magistral-app] {message}", flush=True)
+    header = "------ INICIO TEXTO DE LA APP -------"
+    lines = [header, *(f"--> {line}" for line in message.splitlines()), "-" * len(header)]
+    print("\n" + "\n".join(lines), flush=True)
 
 
 def integer(name: str, default: int, minimum: int, maximum: int) -> int:
     value = int(os.getenv(name, str(default)))
     if not minimum <= value <= maximum:
-        raise ValueError(f"{name} must be between {minimum} and {maximum}")
+        raise ValueError(f"{name} debe estar entre {minimum} y {maximum}.")
     return value
 
 
 def boolean(name: str, default: bool) -> bool:
     val = os.getenv(name, str(default)).strip().lower()
     if val not in {"true", "false", "1", "0"}:
-        raise ValueError(f"{name} must be true or false")
+        raise ValueError(f"{name} debe ser true o false.")
     return val in {"true", "1"}
 
 
@@ -255,4 +257,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        log(f"ERROR: un proceso de arranque terminó con código {exc.returncode}.\n"
+            "Consulta el primer mensaje de error del proceso en las líneas anteriores.")
+        sys.exit(1)
+    except (RuntimeError, ValueError, OSError) as exc:
+        log(f"ERROR: {exc}")
+        sys.exit(1)
